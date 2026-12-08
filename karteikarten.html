@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Karteikarten-Generator (OpenRouter)</title>
+<style>
+:root{--bg:#f4f5f9;--card:#fff;--ink:#1d2433;--muted:#6b7385;--accent:#4f46e5;--ok:#16a34a;--bad:#dc2626;--line:#e2e5ee}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5}
+header{background:var(--accent);color:#fff;padding:16px 24px}
+header h1{margin:0;font-size:1.3rem}
+main{max-width:860px;margin:24px auto;padding:0 16px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:20px}
+h2{margin:0 0 12px;font-size:1.1rem}
+label{display:block;font-weight:600;font-size:.9rem;margin:12px 0 4px}
+input,textarea,select{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff;color:var(--ink)}
+input[type=range]{padding:0;border:none}
+textarea{min-height:180px;resize:vertical}
+.row{display:flex;gap:12px;flex-wrap:wrap}
+.row>div{flex:1;min-width:180px}
+button{font:inherit;padding:10px 16px;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer}
+button.ghost{background:#fff;color:var(--accent)}
+button.ok{background:var(--ok);border-color:var(--ok)}
+button.bad{background:var(--bad);border-color:var(--bad)}
+button:disabled{opacity:.5;cursor:not-allowed}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.hint{color:var(--muted);font-size:.85rem}
+.status{margin-top:10px;font-size:.9rem}
+.error{color:var(--bad)}
+.deck-list{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.deck-list button.active{background:var(--ink);border-color:var(--ink);color:#fff}
+.stage{perspective:1000px;height:260px;margin:10px 0 16px;cursor:pointer}
+.card{position:relative;width:100%;height:100%;transition:transform .5s;transform-style:preserve-3d}
+.card.flipped{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:36px 24px 24px;border:1px solid var(--line);border-radius:14px;background:#fff;font-size:1.25rem;overflow:auto}
+.face.back{transform:rotateY(180deg);background:#eef2ff}
+.face small{position:absolute;top:10px;left:14px;color:var(--muted);font-size:.75rem;text-transform:uppercase;letter-spacing:.05em}
+.counter{text-align:center;color:var(--muted);font-size:.9rem}
+.progress{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:8px}
+.progress>div{height:100%;background:var(--ok);width:0;transition:width .3s}
+.stats{display:flex;gap:16px;justify-content:center;margin-top:8px;font-size:.9rem}
+.hidden{display:none!important}
+@media(max-width:600px){.face{font-size:1.05rem}}
+</style>
+</head>
+<body>
+<header><h1>🃏 Karteikarten-Generator</h1></header>
+<main>
+
+<section id="setup">
+  <h2>1. Erstellen</h2>
+  <div class="row">
+    <div>
+      <label for="apiKey">OpenRouter API-Key</label>
+      <input id="apiKey" type="password" placeholder="sk-or-..." autocomplete="off">
+    </div>
+    <div>
+      <label for="model">Modell</label>
+      <input id="model" value="openai/gpt-4o-mini" list="models">
+      <datalist id="models">
+        <option value="openai/gpt-4o-mini">
+        <option value="anthropic/claude-3.5-haiku">
+        <option value="google/gemini-2.0-flash-001">
+        <option value="meta-llama/llama-3.3-70b-instruct">
+      </datalist>
+    </div>
+  </div>
+  <p class="hint">Der Key und das Modell werden nur in deinem Browser gespeichert und direkt an openrouter.ai gesendet.</p>
+
+  <label for="deckName">Name des Stapels</label>
+  <input id="deckName" value="Mein Lernstoff">
+
+  <label for="file">Textdatei laden (.txt, .md) – optional</label>
+  <input id="file" type="file" accept=".txt,.md,text/plain">
+
+  <label for="text">Lernstoff</label>
+  <textarea id="text" placeholder="Hier den Text deines Lernstoffs einfügen …"></textarea>
+
+  <div class="row">
+    <div>
+      <label for="count">Anzahl Karten: <span id="countOut">15</span></label>
+      <input id="count" type="range" min="5" max="50" value="15">
+    </div>
+    <div>
+      <label for="lang">Sprache der Karten</label>
+      <select id="lang">
+        <option value="Deutsch">Deutsch</option>
+        <option value="Englisch">Englisch</option>
+        <option value="der gleichen Sprache wie der Lernstoff">Wie der Lernstoff</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="btns"><button id="generate">Karten erstellen</button></div>
+  <div id="status" class="status"></div>
+</section>
+
+<section id="study" class="hidden">
+  <h2>2. Lernen</h2>
+  <div id="deckList" class="deck-list"></div>
+  <div class="counter" id="counter"></div>
+  <div class="stage" id="stage">
+    <div class="card" id="cardEl">
+      <div class="face front"><small>Frage</small><div id="front"></div></div>
+      <div class="face back"><small>Antwort</small><div id="back"></div></div>
+    </div>
+  </div>
+  <div class="progress"><div id="bar"></div></div>
+  <div class="stats">
+    <span>✅ <b id="known">0</b></span>
+    <span>❌ <b id="unknown">0</b></span>
+    <span>⏳ <b id="open">0</b></span>
+  </div>
+  <div class="btns">
+    <button class="ghost" id="prev">← Zurück</button>
+    <button class="ghost" id="flip">Umdrehen (Leertaste)</button>
+    <button class="bad" id="wrong">Nicht gewusst (2)</button>
+    <button class="ok" id="right">Gewusst (1)</button>
+    <button class="ghost" id="next">Weiter →</button>
+  </div>
+  <div class="btns">
+    <button class="ghost" id="shuffle">Mischen</button>
+    <button class="ghost" id="reset">Fortschritt zurücksetzen</button>
+    <button class="ghost" id="exportBtn">Alle Stapel exportieren</button>
+    <button class="ghost" id="importBtn">Importieren</button>
+    <button class="ghost" id="delete">Stapel löschen</button>
+  </div>
+</section>
+
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const DECK_KEY = 'karteikarten_decks_v1';
+const uid = () => Math.random().toString(36).slice(2, 10);
+let decks = loadDecks();
+let currentId = null;
+let idx = 0;
+
+function loadDecks(){
+  try { return JSON.parse(localStorage.getItem(DECK_KEY)) || {}; } catch { return {}; }
+}
+function saveDecks(){ localStorage.setItem(DECK_KEY, JSON.stringify(decks)); }
+function deck(){ return currentId ? decks[currentId] : null; }
+function setStatus(msg, isErr){
+  const s = $('status');
+  s.textContent = msg;
+  s.className = 'status' + (isErr ? ' error' : '');
+}
+
+// ---- Einstellungen merken ----
+$('apiKey').value = localStorage.getItem('or_key') || '';
+$('model').value = localStorage.getItem('or_model') || $('model').value;
+$('apiKey').addEventListener('change', e => localStorage.setItem('or_key', e.target.value.trim()));
+$('model').addEventListener('change', e => localStorage.setItem('or_model', e.target.value.trim()));
+$('count').addEventListener('input', e => $('countOut').textContent = e.target.value);
+$('file').addEventListener('change', async e => {
+  const f = e.target.files[0];
+  if (f) $('text').value = await f.text();
+});
+
+// ---- Karten über OpenRouter erzeugen ----
+$('generate').addEventListener('click', generate);
+
+async function generate(){
+  const key = $('apiKey').value.trim();
+  const model = $('model').value.trim();
+  const text = $('text').value.trim();
+  const n = +$('count').value;
+  if (!key) return setStatus('Bitte einen OpenRouter API-Key eingeben.', true);
+  if (!model) return setStatus('Bitte ein Modell angeben.', true);
+  if (!text) return setStatus('Bitte Lernstoff eingeben oder eine Datei laden.', true);
+
+  const input = text.slice(0, 60000);
+  if (text.length > 60000) setStatus('Hinweis: Text wurde auf 60.000 Zeichen gekürzt.');
+  $('generate').disabled = true;
+  setStatus('Karten werden erstellt … das kann ein paar Sekunden dauern.');
+  try {
+    const cards = await requestCards({ key, model, text: input, n, lang: $('lang').value });
+    const id = uid();
+    decks[id] = {
+      name: $('deckName').value.trim() || 'Stapel ' + new Date().toLocaleString('de-DE'),
+      cards: cards.map(c => ({ front: c.front, back: c.back, status: 0 }))
+    };
+    saveDecks();
+    setStatus(`${cards.length} Karten erstellt.`);
+    openDeck(id);
+  } catch (err) {
+    setStatus('Fehler: ' + err.message, true);
+  } finally {
+    $('generate').disabled = false;
+  }
+}
+
+async function requestCards({ key, model, text, n, lang }){
+  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer ' + key,
+      'Content-Type': 'application/json',
+      'X-Title': 'Karteikarten-Generator'
+    },
+    body: JSON.stringify({
+      model,
+      temperature: 0.3,
+      response_format: { type: 'json_object' },
+      messages: [
+        {
+          role: 'system',
+          content: 'Du erstellst Lernkarteikarten. Antworte ausschließlich mit gültigem JSON der Form {"cards":[{"front":"Frage oder Begriff","back":"knappe, korrekte Antwort"}]}. Kein Markdown, keine Erklärungen.'
+        },
+        {
+          role: 'user',
+          content: `Erstelle genau ${n} Karteikarten in ${lang} aus dem folgenden Lernstoff. Decke die wichtigsten Inhalte ab; jede Karte prüft genau einen Punkt.\n\nLernstoff:\n"""\n${text}\n"""`
+        }
+      ]
+    })
+  });
+
+  if (!res.ok) {
+    let detail = '';
+    try { detail = (await res.json()).error?.message || ''; } catch {}
+    throw new Error(`HTTP ${res.status}${detail ? ' – ' + detail : ''}`);
+  }
+  const data = await res.json();
+  const content = data?.choices?.[0]?.message?.content;
+  if (!content) throw new Error('Leere Antwort vom Modell.');
+  const cards = parseCards(content);
+  if (!cards.length) throw new Error('Keine gültigen Karten in der Antwort gefunden.');
+  return cards;
+}
+
+function parseCards(raw){
+  let s = raw.replace(/```(?:json)?/gi, '').trim();
+  const start = s.search(/[\[{]/);
+  const end = Math.max(s.lastIndexOf('}'), s.lastIndexOf(']'));
+  if (start >= 0 && end > start) s = s.slice(start, end + 1);
+  let obj;
+  try { obj = JSON.parse(s); } catch { throw new Error('Die Antwort war kein gültiges JSON.'); }
+  const arr = Array.isArray(obj) ? obj : obj.cards;
+  if (!Array.isArray(arr)) return [];
+  return arr
+    .filter(c => c && typeof c.front === 'string' && typeof c.back === 'string' && c.front.trim() && c.back.trim())
+    .map(c => ({ front: c.front.trim(), back: c.back.trim() }));
+}
+
+// ---- Lernmodus ----
+function openDeck(id){
+  currentId = id;
+  idx = 0;
+  renderDeckList();
+  show();
+  $('study').scrollIntoView({ behavior: 'smooth' });
+}
+
+function renderDeckList(){
+  const wrap = $('deckList');
+  wrap.innerHTML = '';
+  const ids = Object.keys(decks);
+  if (!ids.length) {
+    wrap.innerHTML = '<span class="hint">Noch keine Stapel – erstelle oben einen.</span>';
+    return;
+  }
+  ids.forEach(id => {
+    const b = document.createElement('button');
+    b.textContent = `${decks[id].name} (${decks[id].cards.length})`;
+    b.className = 'ghost' + (id === currentId ? ' active' : '');
+    b.onclick = () => openDeck(id);
+    wrap.appendChild(b);
+  });
+}
+
+function show(){
+  const d = deck();
+  if (!d) { $('study').classList.add('hidden'); return; }
+  $('study').classList.remove('hidden');
+  const cards = d.cards;
+  $('cardEl').classList.remove('flipped');
+  if (!cards.length) {
+    $('front').textContent = 'Dieser Stapel ist leer.';
+    $('back').textContent = '';
+    $('counter').textContent = '0 / 0';
+    return;
+  }
+  if (idx >= cards.length) idx = 0;
+  if (idx < 0) idx = cards.length - 1;
+  const c = cards[idx];
+  $('front').textContent = c.front;
+  $('back').textContent = c.back;
+  $('counter').textContent = `Karte ${idx + 1} / ${cards.length}`;
+  const known = cards.filter(c => c.status === 1).length;
+  const unknown = cards.filter(c => c.status === 2).length;
+  $('known').textContent = known;
+  $('unknown').textContent = unknown;
+  $('open').textContent = cards.length - known - unknown;
+  $('bar').style.width = (known / cards.length * 100) + '%';
+}
+
+function rate(status){
+  const d = deck();
+  if (!d || !d.cards.length) return;
+  d.cards[idx].status = status;
+  saveDecks();
+  idx++;
+  show();
+}
+
+function flip(){ if (deck()) $('cardEl').classList.toggle('flipped'); }
+
+$('stage').addEventListener('click', flip);
+$('flip').addEventListener('click', flip);
+$('next').addEventListener('click', () => { idx++; show(); });
+$('prev').addEventListener('click', () => { idx--; show(); });
+$('right').addEventListener('click', () => rate(1));
+$('wrong').addEventListener('click', () => rate(2));
+
+$('shuffle').addEventListener('click', () => {
+  const d = deck();
+  if (!d) return;
+  for (let i = d.cards.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [d.cards[i], d.cards[j]] = [d.cards[j], d.cards[i]];
+  }
+  saveDecks();
+  idx = 0;
+  show();
+});
+
+$('reset').addEventListener('click', () => {
+  const d = deck();
+  if (!d || !confirm('Fortschritt dieses Stapels wirklich zurücksetzen?')) return;
+  d.cards.forEach(c => c.status = 0);
+  saveDecks();
+  show();
+});
+
+$('delete').addEventListener('click', () => {
+  const d = deck();
+  if (!d || !confirm(`Stapel "${d.name}" wirklich löschen?`)) return;
+  delete decks[currentId];
+  saveDecks();
+  currentId = Object.keys(decks)[0] || null;
+  idx = 0;
+  renderDeckList();
+  show();
+  setStatus('Stapel gelöscht.');
+});
+
+// ---- Export / Import ----
+$('exportBtn').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(decks, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'karteikarten.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+const importInput = document.createElement('input');
+importInput.type = 'file';
+importInput.accept = '.json,application/json';
+importInput.className = 'hidden';
+document.body.appendChild(importInput);
+$('importBtn').addEventListener('click', () => importInput.click());
+importInput.addEventListener('change', async () => {
+  const f = importInput.files[0];
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    let n = 0;
+    Object.values(data).forEach(d => {
+      if (d && Array.isArray(d.cards)) {
+        decks[uid()] = {
+          name: String(d.name || 'Import'),
+          cards: d.cards
+            .filter(c => c && c.front && c.back)
+            .map(c => ({
+              front: String(c.front),
+              back: String(c.back),
+              status: [0, 1, 2].includes(c.status) ? c.status : 0
+            }))
+        };
+        n++;
+      }
+    });
+    saveDecks();
+    renderDeckList();
+    setStatus(`${n} Stapel importiert.`);
+  } catch {
+    setStatus('Import fehlgeschlagen: ungültige Datei.', true);
+  }
+  importInput.value = '';
+});
+
+// ---- Tastatur ----
+document.addEventListener('keydown', e => {
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+  if (!deck()) return;
+  if (e.key === ' ') { e.preventDefault(); flip(); }
+  else if (e.key === 'ArrowRight') $('next').click();
+  else if (e.key === 'ArrowLeft') $('prev').click();
+  else if (e.key === '1') rate(1);
+  else if (e.key === '2') rate(2);
+});
+
+// ---- Start ----
+currentId = Object.keys(decks)[0] || null;
+renderDeckList();
+show();
+</script>
+</body>
+</html>
