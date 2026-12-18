@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exploded dive watch</title>
+<meta name="claude:search" content="A 3D animation of an original luxury dive watch, the Meridian Diver, that opens into an exploded view and then flies the camera to each component in turn: crystal, bezel, hands, dial, case, crown, movement, rotor, caseback and bracelet. Each part gets a short explanation. The viewer can drag to orbit, pause, scrub the timeline or jump to any part. Dark petrol stage with polished steel and a sunray blue dial, like a watchmaker's product teardown.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0a1c23;--deep:#040d12;--ink:#eef3f5;--mute:#9fb3bb;--acc:#ff7a59;--card:rgba(8,22,29,.78);--line:rgba(255,255,255,.12)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(120% 90% at 60% 40%,#14404d 0%,var(--bg) 45%,var(--deep) 100%);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow:hidden}
+#stage{position:fixed;inset:0}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+header{position:fixed;top:0;left:0;right:0;padding:20px clamp(16px,3vw,36px);pointer-events:none;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+h1{font:400 clamp(28px,4vw,46px)/1.05 Marcellus,Georgia,serif;margin:0}
+header p{margin:6px 0 0;color:var(--mute);max-width:44ch;font-size:15px}
+#load{position:fixed;inset:0;display:grid;place-items:center;color:var(--mute);font-size:15px;pointer-events:none}
+#card{position:fixed;left:clamp(16px,3vw,36px);bottom:132px;width:min(370px,calc(100% - 32px));background:var(--card);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:14px;padding:18px 20px;transition:opacity .35s}
+#card h2{font:400 28px/1.1 Marcellus,Georgia,serif;margin:0 0 8px}
+#card p{margin:0 0 12px;font-size:15px;color:#d5e0e4}
+#card .step{color:var(--acc);font-size:13px;font-weight:600;margin:0 0 4px}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0;font-size:14px}
+dt{color:var(--mute)}dd{margin:0;font-weight:500}
+#ui{position:fixed;left:0;right:0;bottom:0;padding:0 clamp(16px,3vw,36px) 14px;display:grid;gap:10px}
+#parts{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+#parts::-webkit-scrollbar{display:none}
+#parts button{flex:none}
+button{font:500 14px Inter,system-ui,sans-serif;color:var(--ink);background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:999px;min-height:44px;padding:0 16px;cursor:pointer}
+button:hover{background:rgba(255,255,255,.13)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.on{background:var(--acc);border-color:var(--acc);color:#1a0b06}
+#bar{display:flex;align-items:center;gap:12px}
+#play{width:92px;flex:none}
+input[type=range]{flex:1;accent-color:var(--acc);height:44px;margin:0;background:none}
+.note{margin:0;font-size:13px;color:var(--mute)}
+@media(max-width:700px){
+ header p{display:none}
+ #card{bottom:150px;padding:14px 16px;max-height:38vh;overflow:auto}
+ #card h2{font-size:22px}
+ #card p{font-size:14px;margin-bottom:8px}
+ dl{font-size:13px}
+}
+@media(max-height:560px){#card{display:none}}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c" aria-label="3D exploded view of the Meridian Diver watch; drag to orbit, scroll to zoom"></canvas></div>
+<div id="load">Loading the 3D model…</div>
+<header>
+ <div>
+  <h1>Meridian Diver, taken apart</h1>
+  <p>Watch the watch open, then follow the camera through each of its ten parts. Drag to orbit, scroll to zoom, or pick a part below.</p>
+ </div>
+</header>
+<aside id="card" aria-live="polite">
+ <p class="step" id="pk">Overview</p>
+ <h2 id="pn">The assembled watch</h2>
+ <p id="pd">A 41 mm automatic dive watch. Over the next minute it comes apart along its axis, and each component is shown in turn.</p>
+ <dl id="ps"></dl>
+</aside>
+<div id="ui">
+ <nav id="parts" aria-label="Components"></nav>
+ <div id="bar">
+  <button id="play" type="button">Pause</button>
+  <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Timeline">
+ </div>
+ <p class="note">Meridian Diver is an original design modelled for this animation. Specs are illustrative.</p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const T = THREE, PI = Math.PI;
+
+/* ---------- part info ---------- */
+const INFO = [
+ {k:'crystal', n:'Sapphire crystal', d:'A disc of synthetic sapphire over the dial. Only diamond scratches it, and an anti-reflective coating on the inside keeps the dial readable at steep angles.', s:[['Material','Synthetic sapphire'],['Hardness','9 on the Mohs scale'],['Thickness','2.8 mm']]},
+ {k:'bezel', n:'Rotating bezel', d:'Turns one way only, with 120 clicks per turn. A diver sets the triangle against the minute hand at the start of a dive and reads the elapsed time off the scale. Because it only turns anticlockwise, a knock can make the dive look longer, never shorter.', s:[['Insert','Ceramic, platinum-filled numerals'],['Clicks','120'],['Direction','Anticlockwise only']]},
+ {k:'hands', n:'Hands', d:'Sword-shaped hour and minute hands and a seconds hand with a lollipop tip. All three are filled with luminous paint so the time reads in the dark.', s:[['Set','Hour, minute, seconds'],['Lume','Strontium aluminate'],['Seconds','Sweeps 8 beats a second']]},
+ {k:'dial', n:'Dial', d:'A sunray blue dial with applied hour markers. Each marker sits in a polished surround and is filled with lume. The triangle at 12 shows which way is up in the dark.', s:[['Finish','Sunray brushed'],['Markers','Applied, lume-filled'],['Minute track','60 marks']]},
+ {k:'case', n:'Case', d:'Milled from one block of stainless steel. The middle of the case carries the lugs that hold the bracelet, and the threaded seats for the crystal, bezel and caseback.', s:[['Material','316L stainless steel'],['Diameter','41 mm'],['Water resistance','300 m']]},
+ {k:'crown', n:'Screw-down crown', d:'Screws onto a tube in the case and squeezes its gaskets to seal it. Unscrewed, it winds the mainspring. Pulled out, it sets the time.', s:[['Position','3 o\u2019clock'],['Seal','Triple gasket'],['Positions','Wind, set time']]},
+ {k:'movement', n:'Movement', d:'The self-winding mechanical engine. The mainspring in its barrel drives the gear train. The balance wheel (see it swing) lets the train move forward in exact steps.', s:[['Frequency','28,800 vph (4 Hz)'],['Jewels','31 synthetic rubies'],['Power reserve','70 hours']]},
+ {k:'rotor', n:'Winding rotor', d:'A weighted half-disc on a ball bearing. Every movement of the wrist turns it, and reverser gears use that motion to wind the mainspring whichever way it spins.', s:[['Bearing','Ceramic ball bearing'],['Winding','Both directions'],['Weight','Dense metal rim']]},
+ {k:'caseback', n:'Caseback', d:'Screws into the case. The fluted edge is for the watchmaker\u2019s opening tool, and an O-ring underneath finishes the seal.', s:[['Fitting','Screw-down'],['Gasket','Nitrile O-ring'],['Marking','Engraved ring text']]},
+ {k:'bracelet', n:'Bracelet', d:'Three-piece links with brushed outer links and a polished centre, joined by screwed pins. Solid end links fit the lugs and are held by spring bars.', s:[['Links','Solid, three-piece'],['Finish','Brushed and polished'],['Width','20 mm at the lugs']]}
+];
+const OVER = {k:'Overview', n:'The assembled watch', d:'A 41 mm automatic dive watch. Over the next minute it comes apart along its axis, and each component is shown in turn.', s:[['Parts shown','10'],['Case','41 mm steel'],['Movement','Automatic, 4 Hz']]};
+const OPEN = {k:'Opening', n:'Coming apart', d:'Every layer lifts off along the watch\u2019s axis: crystal and bezel above, the movement, rotor and caseback below, with the crown and bracelet pulled out to the sides.', s:[]};
+const CLOSE = {k:'Closing', n:'Back together', d:'The parts settle back into the case in the order they came out, sealed against 30 bar of water pressure.', s:[]};
+
+/* ---------- timeline ---------- */
+const N = INFO.length, T_ASM = 3, T_EXP = 3, SH = 5.2, T_RE = 3, T_HOLD = 2;
+const S0 = T_ASM + T_EXP, S1 = S0 + N*SH, TOTAL = S1 + T_RE + T_HOLD;
+const ease = x => x<0?0:x>1?1:x<.5?4*x*x*x:1-((-2*x+2)**3)/2;
+function phase(t){
+ if(t<T_ASM) return {ex:0, f:-1, info:OVER};
+ if(t<S0) return {ex:ease((t-T_ASM)/T_EXP), f:-1, info:OPEN};
+ if(t<S1){const i=Math.floor((t-S0)/SH), l=(t-S0)-i*SH; return {ex:1, f:i, fb:Math.min(1,l/.7,(SH-l)/.5), local:l, info:INFO[i], idx:i};}
+ if(t<S1+T_RE) return {ex:1-ease((t-S1)/T_RE), f:-1, info:CLOSE};
+ return {ex:0, f:-1, info:OVER};
+}
+
+/* ---------- UI ---------- */
+const $ = id => document.getElementById(id);
+$('parts').innerHTML = INFO.map((p,i)=>`<button type="button" data-i="${i}">${p.n}</button>`).join('');
+let t = 0, playing = true, shown = null;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function showInfo(ph){
+ const inf = ph.info; if(inf===shown) return; shown = inf;
+ $('pk').textContent = ph.f>=0 ? `Part ${ph.f+1} of ${N}` : inf.k;
+ $('pn').textContent = inf.n; $('pd').textContent = inf.d;
+ $('ps').innerHTML = inf.s.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('');
+ document.querySelectorAll('#parts button').forEach((b,i)=>b.classList.toggle('on', i===ph.f));
+ const on = document.querySelector('#parts .on'); if(on) on.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'});
+}
+function jump(i){ t = S0 + i*SH + 0.01; }
+$('parts').addEventListener('click', e=>{const b=e.target.closest('button'); if(b) jump(+b.dataset.i);});
+$('play').addEventListener('click', ()=>{playing=!playing; $('play').textContent = playing?'Pause':'Play';});
+$('seek').addEventListener('input', e=>{ t = e.target.value/1000*TOTAL; });
+addEventListener('keydown', e=>{
+ if(e.target.tagName==='INPUT') return;
+ if(e.code==='Space'){e.preventDefault(); $('play').click();}
+ const ph = phase(t), cur = ph.f>=0?ph.f:(t<S0?-1:N);
+ if(e.key==='ArrowRight') jump(Math.min(N-1,cur+1));
+ if(e.key==='ArrowLeft') jump(Math.max(0,cur-1));
+});
+const hot = window.claude?.hot;
+hot?.snapshot(()=>({t, playing}));
+
+/* ---------- renderer ---------- */
+const canvas = $('c');
+const R = new T.WebGLRenderer({canvas, antialias:true, alpha:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));
+R.outputEncoding = T.sRGBEncoding;
+R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.05;
+const scene = new T.Scene();
+const cam = new T.PerspectiveCamera(32, 1, .1, 200);
+
+/* environment: a soft studio built from glowing panels */
+{
+ const env = new T.Scene();
+ const sky = new T.Mesh(new T.SphereGeometry(50,32,16), new T.MeshBasicMaterial({side:T.BackSide, color:0x0d2830}));
+ env.add(sky);
+ const panel = (w,h,c,pos,look)=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color:c,side:T.DoubleSide})); m.position.set(...pos); m.lookAt(0,0,0); env.add(m);};
+ panel(30,8,0xffffff,[0,30,10]);
+ panel(10,30,0xd8ecff,[-28,8,8]);
+ panel(10,24,0xfff1e6,[28,6,-6]);
+ panel(40,4,0x8fd0e0,[0,-10,30]);
+ panel(14,14,0xffffff,[6,18,-26]);
+ const pm = new T.PMREMGenerator(R);
+ scene.environment = pm.fromScene(env, .035).texture;
+}
+const key = new T.DirectionalLight(0xffffff, 1.4); key.position.set(4,10,6); scene.add(key);
+scene.add(new T.HemisphereLight(0xcfe8ff, 0x0a1c23, .35));
+
+/* ---------- materials ---------- */
+const M = {
+ steel: ()=>new T.MeshStandardMaterial({color:0xe4e8ec, metalness:1, roughness:.16}),
+ brushed: ()=>new T.MeshStandardMaterial({color:0xd5dade, metalness:1, roughness:.36}),
+ ceramic: ()=>new T.MeshStandardMaterial({color:0x123049, metalness:.2, roughness:.18}),
+ lume: ()=>new T.MeshStandardMaterial({color:0xf2f6ee, roughness:.5, emissive:0x2a3a2c, emissiveIntensity:.6}),
+ gilt: ()=>new T.MeshStandardMaterial({color:0xe2bd78, metalness:1, roughness:.26}),
+ rhod: ()=>new T.MeshStandardMaterial({color:0xc9ced4, metalness:1, roughness:.3}),
+ blued: ()=>new T.MeshStandardMaterial({color:0x2d55d4, metalness:1, roughness:.25}),
+ ruby: ()=>new T.MeshStandardMaterial({color:0xc0122f, metalness:.1, roughness:.08, emissive:0x30040a}),
+ glass: ()=>new T.MeshPhysicalMaterial({color:0xeaf6ff, metalness:0, roughness:0, transparent:true, opacity:.09, clearcoat:1, envMapIntensity:2.2, depthWrite:false}),
+};
+const mesh = (g,m,p)=>{const o=new T.Mesh(g,m); if(p) o.position.set(...p); return o;};
+const flat = g => (g.rotateX(-PI/2), g);
+const lathe = (pts,seg=128)=>new T.LatheGeometry(pts.map(([x,y])=>new T.Vector2(x,y)), seg);
+function extrude(shape, depth, bevel=0, seg=48){
+ return flat(new T.ExtrudeGeometry(shape,{depth, bevelEnabled:bevel>0, bevelThickness:bevel, bevelSize:bevel, bevelSegments:3, curveSegments:seg}));
+}
+function gearShape(R, teeth, th, hole, spokes){
+ const s = new T.Shape(), n = teeth*4;
+ for(let i=0;i<=n;i++){const a=i/n*2*PI, r=(i%4<2)?R:R-th; i?s.lineTo(Math.cos(a)*r,Math.sin(a)*r):s.moveTo(Math.cos(a)*r,Math.sin(a)*r);}
+ if(spokes){
+  const ro=(R-th)*.8, ri=Math.max(hole*2.2,R*.28), gap=.5/spokes*PI*.5;
+  for(let k=0;k<spokes;k++){const a0=k/spokes*2*PI+gap, a1=(k+1)/spokes*2*PI-gap, p=new T.Path();
+   p.absarc(0,0,ro,a0,a1,false); p.absarc(0,0,ri,a1,a0,true); s.holes.push(p);}
+ }
+ if(hole){const h=new T.Path(); h.absarc(0,0,hole,0,2*PI,true); s.holes.push(h);}
+ return s;
+}
+function capsule(x1,z1,x2,z2,w){
+ const y1=-z1, y2=-z2, a=Math.atan2(y2-y1,x2-x1), s=new T.Shape();
+ s.absarc(x1,y1,w,a+PI/2,a+3*PI/2,false); s.absarc(x2,y2,w,a-PI/2,a+PI/2,false); return s;
+}
+function tex(size, draw){
+ const c=document.createElement('canvas'); c.width=c.height=size; const x=c.getContext('2d'); draw(x,size);
+ const t=new T.CanvasTexture(c); t.encoding=T.sRGBEncoding; t.anisotropy=8; TEX.push([t,x,size,draw]); return t;
+}
+const TEX = [];
+
+/* ---------- build parts ---------- */
+const parts = [];
+function part(k, build, o){
+ const g = new T.Group(); g.rotation.order='YXZ'; build(g); scene.add(g);
+ const box = new T.Box3().setFromObject(g), c = box.getCenter(new T.Vector3());
+ if(o.axis) c.x = c.z = 0;
+ g.children.forEach(ch=>ch.position.sub(c)); g.position.copy(c);
+ const mats = [];
+ g.traverse(m=>{ if(m.material && !mats.includes(m.material)){ m.material.userData.c = m.material.color.clone(); m.material.userData.e = m.material.envMapIntensity; mats.push(m.material);} });
+ parts.push(Object.assign({k, g, base:c.clone(), mats, dim:1, spin:0}, o));
+}
+
+/* crystal */
+part('crystal', g=>{
+ const m = M.glass();
+ g.add(mesh(new T.CylinderGeometry(1.64,1.66,.1,96), m, [0,.62,0]));
+ const rim = new T.Mesh(new T.TorusGeometry(1.65,.012,8,128), new T.MeshStandardMaterial({color:0xbfe6ff, metalness:0, roughness:0, transparent:true, opacity:.5}));
+ rim.rotation.x = PI/2; rim.position.y = .67; g.add(rim);
+}, {off:[0,3.6,0], dist:7.5, axis:true, tilt:.5});
+
+/* bezel */
+part('bezel', g=>{
+ const st = M.steel();
+ const ring = extrude(gearShape(2.04,120,.035,0,0), .17, 0, 8);
+ const hole = new T.Path(); hole.absarc(0,0,1.66,0,2*PI,true);
+ const sh = gearShape(2.04,120,.035,0,0); sh.holes.push(hole);
+ const geo = extrude(sh, .17, 0, 128); geo.translate(0,.38,0);
+ g.add(mesh(geo, st));
+ const insert = tex(1024,(x,S)=>{
+  const c=S/2, k=c/1.97;
+  x.fillStyle='#123049'; x.fillRect(0,0,S,S);
+  const gr=x.createRadialGradient(c,c,1.66*k,c,c,1.97*k); gr.addColorStop(0,'#0e2840'); gr.addColorStop(.5,'#1a4466'); gr.addColorStop(1,'#0e2840');
+  x.fillStyle=gr; x.beginPath(); x.arc(c,c,1.97*k,0,2*PI); x.fill();
+  x.fillStyle='#e8eef2'; x.strokeStyle='#e8eef2'; x.textAlign='center'; x.textBaseline='middle';
+  for(let i=0;i<60;i++){
+   x.save(); x.translate(c,c); x.rotate(i/60*2*PI);
+   if(i===0){ x.beginPath(); x.moveTo(0,-1.73*k); x.lineTo(-.11*k,-1.92*k); x.lineTo(.11*k,-1.92*k); x.closePath(); x.fill(); }
+   else if(i%10===0){ x.font=`${.17*k}px Marcellus, Georgia, serif`; x.fillText(String(i), 0, -1.82*k); }
+   else if(i<15){ x.lineWidth=i%5?3:6; x.beginPath(); x.moveTo(0,-1.76*k); x.lineTo(0,-1.92*k); x.stroke(); }
+   else if(i%5===0){ x.fillRect(-.03*k,-1.93*k,.06*k,.18*k); }
+   x.restore();
+  }
+ });
+ const ins = mesh(flat(new T.RingGeometry(1.68,1.97,128)), new T.MeshStandardMaterial({map:insert, metalness:.3, roughness:.15}), [0,.556,0]);
+ g.add(ins);
+ const pip = mesh(new T.CylinderGeometry(.045,.045,.02,24), M.lume(), [0,.565,-1.84]); g.add(pip);
+}, {off:[0,2.7,0], dist:8, axis:true, tilt:.55});
+
+/* hands */
+part('hands', g=>{
+ const lm = M.lume(), wg = M.steel();
+ const sword = (L,W,tail)=>{const s=new T.Shape(); s.moveTo(-W*.45,-tail); s.lineTo(-W*.5,0); s.lineTo(-W,L*.25); s.lineTo(0,L); s.lineTo(W,L*.25); s.lineTo(W*.5,0); s.lineTo(W*.45,-tail); s.closePath(); return s;};
+ const mk = (L,W,tail,y,ang,fill)=>{
+  const h = new T.Group(); h.position.y = y; h.rotation.y = ang;
+  const a = extrude(sword(L,W,tail), .018); h.add(mesh(a, wg));
+  const b = extrude(sword(L*.86,W*.62,-L*.12), .022); b.translate(0,.002,0); if(fill) h.add(mesh(b, lm));
+  g.add(h); return h;
+ };
+ const H = mk(.92,.085,.18,.25, 0, true);
+ const Mi = mk(1.36,.07,.2,.285, 0, true);
+ const S = new T.Group(); S.position.y = .32;
+ const sh = new T.Shape(); sh.moveTo(-.012,-.35); sh.lineTo(-.012,1.45); sh.lineTo(.012,1.45); sh.lineTo(.012,-.35); sh.closePath();
+ S.add(mesh(extrude(sh,.012), wg));
+ S.add(mesh(new T.CylinderGeometry(.07,.07,.022,32), wg, [0,.006,-1.0]));
+ S.add(mesh(new T.CylinderGeometry(.052,.052,.026,32), lm, [0,.008,-1.0]));
+ g.add(S);
+ g.add(mesh(new T.CylinderGeometry(.06,.06,.12,32), wg, [0,.3,0]));
+ g.userData = {H, Mi, S};
+}, {off:[0,1.95,0], dist:6.5, axis:true, tilt:.6});
+
+/* dial */
+part('dial', g=>{
+ const dt = tex(1024,(x,S)=>{
+  const c=S/2, k=c/1.62;
+  const gr=x.createRadialGradient(c*1.05,c*.9,10,c,c,c); gr.addColorStop(0,'#2a6a9a'); gr.addColorStop(.55,'#164a73'); gr.addColorStop(1,'#0a2440');
+  x.fillStyle=gr; x.fillRect(0,0,S,S);
+  x.globalAlpha=.07; for(let i=0;i<720;i++){x.save();x.translate(c,c);x.rotate(i/720*2*PI);x.fillStyle=i%2?'#fff':'#000';x.fillRect(0,0,1.5,c);x.restore();} x.globalAlpha=1;
+  x.strokeStyle='#e6edf1'; x.fillStyle='#e6edf1';
+  for(let i=0;i<60;i++){x.save();x.translate(c,c);x.rotate(i/60*2*PI);x.lineWidth=i%5?2.5:5;x.beginPath();x.moveTo(0,-1.5*k);x.lineTo(0,-(i%5?1.44:1.40)*k);x.stroke();x.restore();}
+  x.textAlign='center'; x.textBaseline='middle';
+  x.font=`${.2*k}px Marcellus, Georgia, serif`; x.fillText('MERIDIAN', c, c-.55*k);
+  x.font=`500 ${.075*k}px Inter, sans-serif`; x.fillText('AUTOMATIC', c, c-.36*k);
+  x.fillStyle='#ff7a59'; x.font=`600 ${.1*k}px Inter, sans-serif`; x.fillText('DIVER', c, c+.42*k);
+  x.fillStyle='#e6edf1'; x.font=`500 ${.07*k}px Inter, sans-serif`; x.fillText('300 m \u00b7 1000 ft', c, c+.58*k);
+ });
+ g.add(mesh(flat(new T.CircleGeometry(1.62,128)), new T.MeshStandardMaterial({map:dt, metalness:.35, roughness:.32}), [0,.2,0]));
+ const wg = M.steel(), lm = M.lume();
+ for(let h=0;h<12;h++){
+  const a = h/12*2*PI, r = 1.22, x = Math.sin(a)*r, z = -Math.cos(a)*r;
+  const o = new T.Group(); o.position.set(x,.2,z); o.rotation.y = -a;
+  if(h===0){
+   const s=new T.Shape(); s.moveTo(0,-.12); s.lineTo(-.15,.14); s.lineTo(.15,.14); s.closePath();
+   const sl=new T.Shape(); sl.moveTo(0,-.08); sl.lineTo(-.1,.105); sl.lineTo(.1,.105); sl.closePath();
+   o.add(mesh(extrude(s,.04),wg)); const l=mesh(extrude(sl,.05),lm); o.add(l);
+  } else if(h%3===0){
+   o.add(mesh(new T.BoxGeometry(.13,.04,.34),wg,[0,.02,0])); o.add(mesh(new T.BoxGeometry(.09,.05,.3),lm,[0,.025,0]));
+  } else {
+   o.add(mesh(new T.CylinderGeometry(.1,.1,.04,32),wg,[0,.02,0])); o.add(mesh(new T.CylinderGeometry(.075,.075,.05,32),lm,[0,.025,0]));
+  }
+  g.add(o);
+ }
+}, {off:[0,1.15,0], dist:7.5, axis:true, tilt:.55});
+
+/* case */
+part('case', g=>{
+ const st = M.steel(), br = M.brushed();
+ g.add(mesh(lathe([[1.62,-.42],[1.94,-.42],[2.04,-.3],[2.08,.05],[2.03,.3],[1.9,.38],[1.62,.38],[1.62,-.42]]), st));
+ const lug = new T.Shape(); lug.moveTo(1.5,-.38); lug.lineTo(2.62,-.3); lug.quadraticCurveTo(2.72,-.1,2.58,.08); lug.lineTo(1.5,.3); lug.closePath();
+ for(const sx of [-1,1]) for(const sz of [-1,1]){
+  const geo = new T.ExtrudeGeometry(lug,{depth:.34,bevelEnabled:true,bevelThickness:.04,bevelSize:.04,bevelSegments:3,curveSegments:16});
+  const m = new T.Mesh(geo, br); m.rotation.y = sz>0 ? -PI/2 : PI/2; m.position.x = sx*1.25 + (sz>0 ? .17 : -.17);
+  g.add(m);
+ }
+ for(const sz of [-1,1]){ const cg = new T.Mesh(new T.BoxGeometry(.3,.4,.42), br); cg.position.set(2.02,-.03,sz*.42); g.add(cg); }
+ g.add(mesh(new T.CylinderGeometry(.11,.11,.3,24).rotateZ(PI/2), st, [2.12,-.03,0]));
+}, {off:[0,0,0], dist:9.5, axis:true, tilt:.25, pull:0});
+
+/* crown */
+part('crown', g=>{
+ const st = M.steel();
+ const head = new T.ExtrudeGeometry(gearShape(.3,26,.035,0,0),{depth:.3,bevelEnabled:true,bevelThickness:.03,bevelSize:.02,bevelSegments:2,curveSegments:8});
+ head.rotateY(PI/2); const h = new T.Mesh(head, st); h.position.set(2.3,-.03,0); g.add(h);
+ g.add(mesh(new T.CylinderGeometry(.22,.22,.02,32).rotateZ(PI/2), M.steel(), [2.66,-.03,0]));
+ g.add(mesh(new T.CylinderGeometry(.07,.07,.9,16).rotateZ(PI/2), M.rhod(), [1.85,-.03,0]));
+}, {off:[1.7,0,0], dist:4.2, spinX:true, pull:2.5});
+
+/* movement (bridge side faces the caseback) */
+part('movement', g=>{
+ const inner = new T.Group(); inner.rotation.x = PI; inner.position.y = -.12; g.add(inner);
+ const rh = M.rhod(), gi = M.gilt(), bl = M.blued(), ru = M.ruby(), br = M.brushed();
+ inner.add(mesh(new T.CylinderGeometry(1.54,1.54,.14,96), rh, [0,-.07,0]));
+ const gears = [[-.5,.4,.6,64,5],[0,0,.44,54,4],[.58,-.32,.34,44,4],[.15,-.85,.27,36,3],[.62,-.88,.17,20,0]];
+ gears.forEach(([x,z,r,n,sp],i)=>{ const m = mesh(extrude(gearShape(r,n,.035,.04,sp),.05),gi,[x,.01+i%2*.02,z]); m.userData.spin = (i%2?-1:1)/(r*r); inner.add(m); });
+ const bridges = [capsule(-.5,.4,0,0,.3), capsule(.58,-.32,.15,-.85,.22), capsule(-.9,-.6,.62,-.88,.12)];
+ bridges.forEach(s=>inner.add(mesh(extrude(s,.07,.015),br,[0,.12,0])));
+ [[-.5,.4],[0,0],[.58,-.32],[.15,-.85],[.62,-.88],[.78,.6]].forEach(([x,z])=>inner.add(mesh(new T.CylinderGeometry(.05,.05,.03,16),ru,[x,.215,z])));
+ [[-.85,.1],[-.2,.55],[.35,-.6],[-.7,-.7],[1.1,-.2],[.4,.95]].forEach(([x,z])=>inner.add(mesh(new T.CylinderGeometry(.06,.06,.04,20),bl,[x,.21,z])));
+ const bal = new T.Group(); bal.position.set(.78,.06,.6);
+ const rim = new T.Mesh(new T.TorusGeometry(.38,.035,10,64), gi); rim.rotation.x = PI/2; bal.add(rim);
+ for(let k=0;k<3;k++){ const s=mesh(new T.BoxGeometry(.74,.03,.04),gi); s.rotation.y = k/3*PI; bal.add(s); }
+ const pts=[]; for(let i=0;i<120;i++){const a=i/120*PI*10, r=.05+i/120*.22; pts.push(new T.Vector3(Math.cos(a)*r,.04,Math.sin(a)*r));}
+ bal.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts),240,.006,5), bl));
+ inner.add(bal);
+ inner.add(mesh(extrude(capsule(.78,.6,1.35,.15,.12),.06,.01),br,[0,.13,0]));
+ g.userData = {bal, gears: inner.children.filter(c=>c.userData.spin)};
+}, {off:[0,-1.35,0], dist:7, axis:true, flip:true});
+
+/* rotor */
+part('rotor', g=>{
+ const inner = new T.Group(); inner.rotation.x = PI; inner.position.y = -.38; g.add(inner);
+ const s = new T.Shape(); s.absarc(0,0,1.46,0,PI,false); s.absarc(0,0,.3,PI,0,true);
+ inner.add(mesh(extrude(s,.05,.01,96), M.gilt(), [0,0,0]));
+ const w = new T.Shape(); w.absarc(0,0,1.46,.05,PI-.05,false); w.absarc(0,0,1.18,PI-.05,.05,true);
+ inner.add(mesh(extrude(w,.1,.01,96), M.rhod(), [0,.02,0]));
+ inner.add(mesh(new T.CylinderGeometry(.32,.32,.12,48), M.steel(), [0,.04,0]));
+ inner.add(mesh(new T.CylinderGeometry(.12,.12,.14,24), M.blued(), [0,.05,0]));
+ g.userData = {inner};
+}, {off:[0,-2.2,0], dist:7, axis:true, flip:true});
+
+/* caseback */
+part('caseback', g=>{
+ const inner = new T.Group(); inner.rotation.x = PI; inner.position.y = -.5; g.add(inner);
+ const st = M.steel(), br = M.brushed();
+ const sh = gearShape(1.86,48,.05,0,0); inner.add(mesh(extrude(sh,.08,0,8), st, [0,0,0]));
+ inner.add(mesh(lathe([[0,.08],[1.6,.08],[1.75,.14],[1.75,.2],[1.55,.24],[0,.26]],96), br));
+ const et = tex(1024,(x,S)=>{
+  const c=S/2, k=c/1.55;
+  x.fillStyle='#cfd5da'; x.fillRect(0,0,S,S);
+  for(let r=4;r<c;r+=5){x.strokeStyle=r%10?'#c3c9ce':'#d9dee2';x.beginPath();x.arc(c,c,r,0,2*PI);x.stroke();}
+  x.fillStyle='#5f676d'; x.textAlign='center'; x.textBaseline='middle';
+  const txt = 'MERIDIAN \u00b7 STAINLESS STEEL \u00b7 WATER RESISTANT 300 m \u00b7 AUTOMATIC \u00b7 ';
+  x.font = `500 ${.1*k}px Inter, sans-serif`;
+  [...txt].forEach((ch,i)=>{x.save();x.translate(c,c);x.rotate(i/txt.length*2*PI);x.fillText(ch,0,-1.28*k);x.restore();});
+  x.font=`${.3*k}px Marcellus, Georgia, serif`; x.fillText('M', c, c);
+  x.strokeStyle='#5f676d'; x.lineWidth=3; x.beginPath(); x.arc(c,c,1.1*k,0,2*PI); x.stroke();
+ });
+ inner.add(mesh(flat(new T.CircleGeometry(1.55,96)), new T.MeshStandardMaterial({map:et, metalness:1, roughness:.35}), [0,.262,0]));
+}, {off:[0,-3.05,0], dist:7.5, axis:true, flip:true});
+
+/* bracelet: two halves that pull apart */
+part('bracelet', g=>{
+ const st = M.steel(), br = M.brushed();
+ const cy = -1.9, r = Math.hypot(2.5,1.85), th0 = Math.atan2(2.5,1.85), dth = .17;
+ g.userData.sides = [];
+ for(const sgn of [1,-1]){
+  const side = new T.Group();
+  for(let i=0;i<9;i++){
+   const th = th0 + (i+.5)*dth, w = 1.34 - i*.035;
+   const L = new T.Group(); L.position.set(0, cy + r*Math.cos(th), sgn*r*Math.sin(th)); L.rotation.x = sgn*th;
+   const len = r*dth*.94;
+   const outer = new T.BoxGeometry(w*.3,.2,len);
+   L.add(mesh(outer, br, [-w*.35,0,0])); L.add(mesh(outer, br, [w*.35,0,0]));
+   L.add(mesh(new T.BoxGeometry(w*.4,.23,len*.98), st));
+   side.add(L);
+  }
+  const end = mesh(new T.BoxGeometry(1.4,.24,.36), br, [0,-.1, sgn*2.42]); side.add(end);
+  g.add(side); g.userData.sides.push([side, sgn]);
+ }
+}, {off:[0,-.2,0], dist:11, bracelet:true, pull:3});
+
+/* ---------- interaction ---------- */
+let yaw = 0, pitch = 0, zoom = 1, drag = null;
+canvas.addEventListener('pointerdown', e=>{drag={x:e.clientX,y:e.clientY}; canvas.setPointerCapture(e.pointerId);});
+canvas.addEventListener('pointermove', e=>{ if(!drag) return; yaw -= (e.clientX-drag.x)*.006; pitch = Math.max(-.55,Math.min(.75,pitch+(e.clientY-drag.y)*.005)); drag={x:e.clientX,y:e.clientY}; });
+canvas.addEventListener('pointerup', ()=>drag=null);
+canvas.addEventListener('wheel', e=>{e.preventDefault(); zoom = Math.max(.5,Math.min(1.8,zoom*Math.exp(e.deltaY*.001)));},{passive:false});
+
+function resize(){ const w=canvas.clientWidth, h=canvas.clientHeight; R.setSize(w,h,false); cam.aspect=w/h;
+ if(w/h>1.2) cam.setViewOffset(w,h,-w*.13,0,w,h); else cam.setViewOffset(w,h,0,h*.08,w,h);
+ cam.updateProjectionMatrix(); }
+new ResizeObserver(resize).observe(canvas); resize();
+
+/* ---------- loop ---------- */
+const tgt = new T.Vector3(), want = new T.Vector3(); let dist = 9, ex = 0, autoYaw = 0, last = performance.now();
+const hands = parts.find(p=>p.k==='hands').g.userData, mv = parts.find(p=>p.k==='movement').g.userData, rot = parts.find(p=>p.k==='rotor').g.userData;
+const tmpC = new T.Color();
+
+function frame(now){
+ const dt = Math.min(.05,(now-last)/1000); last = now;
+ if(playing) t = (t + dt) % TOTAL;
+ $('seek').value = Math.round(t/TOTAL*1000);
+ const ph = phase(t); showInfo(ph);
+ const k = 1-Math.exp(-dt*4); ex += (ph.ex-ex)*k;
+
+ if(playing && !drag && !reduce) autoYaw += dt*.12;
+ const a = autoYaw + yaw, dx = Math.sin(a), dz = Math.cos(a);
+ parts.forEach((p,i)=>{
+  const focus = ph.f===i ? ph.fb : 0;
+  const dimT = ph.f>=0 && ph.f!==i ? .35 : 1;
+  p.dim += (dimT-p.dim)*k;
+  p.mats.forEach(m=>{ m.color.copy(m.userData.c).multiplyScalar(p.dim); m.envMapIntensity = m.userData.e*p.dim; });
+  const pl = (p.pull ?? 4.5) * (p.sb||0);
+  p.g.position.set(p.base.x+p.off[0]*ex+dx*pl, p.base.y+p.off[1]*ex+pl*.15, p.base.z+p.off[2]*ex+dz*pl);
+  if(p.bracelet) p.g.userData.sides.forEach(([s,sg])=>s.position.z = sg*(1.6*ex*(1-(p.sb||0)) + .25*(p.sb||0)));
+  const on = ph.f===i;
+  if(on && !reduce) p.spin += dt*(p.spinX?1.6:.45);
+  p.sb = (p.sb||0) + ((on?1:0)-(p.sb||0))*k;
+  if(p.spinX){ p.g.rotation.x = p.spin*p.sb; }
+  else {
+   p.g.rotation.y = p.spin * (p.bracelet?.3:1);
+   p.g.rotation.x = (p.flip ? PI : (p.tilt||0)) * p.sb;
+  }
+  if(!on && p.sb<.02) p.spin *= .9;
+ });
+
+ /* watch mechanics */
+ const d = new Date(), s = d.getSeconds() + Math.floor(d.getMilliseconds()/125)/8;
+ const m = d.getMinutes() + s/60, h = (d.getHours()%12) + m/60;
+ hands.S.rotation.y = -s/60*2*PI; hands.Mi.rotation.y = -m/60*2*PI; hands.H.rotation.y = -h/12*2*PI;
+ mv.bal.rotation.y = Math.sin(now/1000*2*PI*2)*2.2;
+ mv.gears.forEach(gr=>gr.rotation.y += dt*gr.userData.spin*.05);
+ rot.inner.rotation.y += dt*(ph.f===7 ? 1.4 : .25);
+
+ /* camera */
+ if(ph.f>=0){ const p = parts[ph.f]; want.copy(p.g.position); dist += (p.dist-dist)*k*.8; }
+ else { want.set(0, .15*ex, 0); dist += ((8.5 + 7.5*ex)-dist)*k*.8; }
+ tgt.lerp(want, k*.8);
+ const el = .62 + pitch, D = dist*zoom*(cam.aspect<.8?1.45:1);
+ cam.position.set(tgt.x + Math.sin(a)*Math.cos(el)*D, tgt.y + Math.sin(el)*D, tgt.z + Math.cos(a)*Math.cos(el)*D);
+ cam.lookAt(tgt);
+ R.render(scene, cam);
+ requestAnimationFrame(frame);
+}
+const start = d=>{ if(d && typeof d.t==='number'){ t=d.t%TOTAL; if(d.playing===false){playing=false; $('play').textContent='Play';} } $('load').remove(); requestAnimationFrame(frame); };
+const go = ()=> hot?.ready ? hot.ready(start) : start(hot?.data);
+Promise.race([document.fonts.load('48px Marcellus'), new Promise(r=>setTimeout(r,1500))]).finally(()=>{
+ TEX.forEach(([tx,x,S,draw])=>{x.clearRect(0,0,S,S); draw(x,S); tx.needsUpdate=true;});
+ go();
+});
+}
+</script>
+</body>
+</html>
